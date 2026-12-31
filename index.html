@@ -113,13 +113,6 @@
     <div id="scanArea" class="hidden">
       <div class="bar" id="bar"><span id="barText"></span><span id="barMs"></span></div>
       <div class="card">
-        <label class="label" for="typed">הקלדת מספר פאה</label>
-        <form id="typeForm" class="row">
-          <input id="typed" class="num" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12345">
-          <button class="btn" type="submit">שמירה</button>
-        </form>
-      </div>
-      <div class="card">
         <button class="btn wide" id="camBtn">📷 הפעלת מצלמה</button>
         <div id="reader"></div>
         <div class="row hidden" id="camTools" style="margin-top:8px">
@@ -128,6 +121,13 @@
         </div>
         <div class="hint" id="hint"></div>
         <div class="err" id="camErr"></div>
+      </div>
+      <div class="card hidden" id="typeCard">
+        <label class="label" for="typed">הסריקה לא הצליחה? אפשר להקליד את המספר</label>
+        <form id="typeForm" class="row">
+          <input id="typed" class="num" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12345">
+          <button class="btn" type="submit">שמירה</button>
+        </form>
       </div>
       <div class="card">
         <label class="label">נקלטו לאחרונה במכשיר הזה</label>
@@ -301,7 +301,7 @@ function showWho() {
 function signOut(msg) {
   user = null; store.set('st_user', null);
   snap = null; stocktake = null;
-  stopCamera();
+  stopCamera(); showTyping(false);
   ['scanView', 'mgrView', 'nav'].forEach(id => $(id).classList.add('hidden'));
   $('setup').classList.remove('hidden');
   $('who').textContent = ''; $('setupErr').textContent = msg || '';
@@ -506,13 +506,53 @@ async function refreshKnown() {
 setInterval(refreshKnown, 15000);
 setInterval(() => { if (queue.length && !inflight) flush(); }, 10000);
 
+// Scanning is the only way in. The typing box appears after a scan that failed, and hides again after one number.
+const NO_READ_MS = 15000;
+let lastRead = 0;   // last time the camera read any barcode
+function showTyping(on) {
+  if ($('typeCard').classList.contains('hidden') !== on) return;   // already so
+  $('typeCard').classList.toggle('hidden', !on);
+  $('typed').value = '';
+  if (on) $('typeCard').scrollIntoView({ block: 'nearest' }); else $('typed').blur();
+}
+setInterval(() => {   // a torn label gives no error at all
+  if (!scanning || Date.now() - lastRead < NO_READ_MS || !$('typeCard').classList.contains('hidden')) return;
+  $('hint').textContent = 'לא נקרא ברקוד. אפשר לנסות שוב מקרוב, או להקליד את המספר';
+  showTyping(true);
+}, 1000);
 $('typeForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('typed').value.trim();
   $('typed').value = '';
   capture(v, 'typed');
-  $('typed').focus();
+  if (VALID.test(v)) { lastRead = Date.now(); showTyping(false); } else $('typed').focus();
 });
+function badBarcode(text) {
+  $('hint').textContent = 'ברקוד שאינו מספר פאה: ' + text;
+  flash('bad', text.slice(0, 8), 'ברקוד לא תקין', '5 התווים הראשונים אינם מספר פאה');
+  showTyping(true);
+}
+
+// A barcode gun "types" the whole number at once, a person types slowly. It works with the typing box hidden.
+let gun = '', gunAt = 0, gunTimer = null;
+function gunDone() {
+  const text = gun; gun = ''; clearTimeout(gunTimer);
+  if (text.length < 5) return false;
+  $('typed').value = '';
+  const num = wigFrom(text);
+  if (num) { lastRead = Date.now(); showTyping(false); capture(num, 'scanned'); } else badBarcode(text);
+  return true;
+}
+document.addEventListener('keydown', e => {
+  if (!user || view !== 'scan' || !stocktake || stocktake.status !== 'Open' || $('scanArea').classList.contains('hidden')) return;
+  const now = performance.now(), typing = e.target === $('typed');
+  if (e.key === 'Enter') { if (now - gunAt < 300 && gunDone()) e.preventDefault(); return; }
+  if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+  gun = now - gunAt <= 80 ? gun + e.key : e.key;
+  gunAt = now;
+  clearTimeout(gunTimer); gunTimer = setTimeout(gunDone, 200);   // some guns don't send Enter
+  if (!typing) e.preventDefault();
+}, true);
 
 // ================================================================ camera
 // A read is accepted only when the same number is read twice within 2 seconds.
@@ -525,18 +565,19 @@ function wigFrom(text) { const n = String(text).trim().slice(0, 5); return VALID
 let badText = '', badTime = 0;
 function onDecode(text) {
   const num = wigFrom(text), now = Date.now();
+  lastRead = now;
   if (!num) {
     text = String(text).trim();
     if (text === badText && now - badTime < 4000) { badTime = now; return; }   // same label still in view: one error is enough
     badText = text; badTime = now;
-    $('hint').textContent = 'ברקוד שאינו מספר פאה: ' + text;
-    flash('bad', text.slice(0, 8), 'ברקוד לא תקין', '5 התווים הראשונים אינם מספר פאה');
+    badBarcode(text);
     return;
   }
   if (num === lastAccepted && now - lastAcceptedTime < 4000) { lastAcceptedTime = now; return; }   // same label still in view
   if (num === candidate && now - candidateTime < 2000) {
     candidate = null; lastAccepted = num; lastAcceptedTime = now;
     $('hint').textContent = 'כוונו לברקוד הבא';
+    showTyping(false);
     capture(num, 'scanned');
   } else {
     candidate = num; candidateTime = now;
@@ -576,6 +617,7 @@ async function camOpen() {
   );
   scanning = true;
   if (run !== camRun) { await camClose(); return; }   // left the screen while the camera was opening
+  lastRead = Date.now();
   camSharpen(run, 0);
   $('hint').textContent = 'כוונו את הברקוד למסגרת';
   setTimeout(() => camCheck(run), 3500);
@@ -625,7 +667,7 @@ $('camBtn').addEventListener('click', async () => {
   if (camBusy) return;
   if (scanning) { stopCamera(); return; }
   $('camErr').textContent = '';
-  if (typeof Html5Qrcode === 'undefined') { $('camErr').textContent = 'ספריית הסריקה לא נטענה - בדקו אינטרנט'; return; }
+  if (typeof Html5Qrcode === 'undefined') { $('camErr').textContent = 'ספריית הסריקה לא נטענה - בדקו אינטרנט'; showTyping(true); return; }
   camBusy = true; $('camBtn').disabled = true; camTries = 0;
   const run = camRun;
   try {
@@ -647,6 +689,7 @@ $('camBtn').addEventListener('click', async () => {
 function camError(e) {
   $('camBtn').disabled = false;
   $('camErr').textContent = 'המצלמה לא נפתחה: ' + ((e && (e.name || '') + ' ' + (e.message || e)) || '') + '\n' + deviceName();
+  showTyping(true);
 }
 
 // ================================================================ manager: open / close
