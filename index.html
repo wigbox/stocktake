@@ -62,22 +62,37 @@
   #overlay .sub { font-size: 18px; margin-top: 8px; }
   #overlay.ok { background: rgba(46,125,50,.93); } #overlay.info { background: rgba(21,101,192,.93); }
   #overlay.bad { background: rgba(179,38,30,.95); } #overlay.unknown { background: rgba(106,27,154,.95); } #overlay.dup { background: rgba(178,106,0,.95); }
-  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .tile { background: var(--bg); border-radius: var(--radius-sm); padding: 10px 6px; text-align: center; }
-  .tile b { display: block; font-size: 22px; }
-  .tile span { font-size: 12px; color: var(--text2); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .chip { padding: 6px 12px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface); font-family: inherit; font-size: 14px; cursor: pointer; }
   .chip.on { background: var(--text); color: #fff; }
-  .tablewrap { overflow-x: auto; max-height: 60vh; overflow-y: auto; border: 1px solid #eee; border-radius: var(--radius-sm); }
-  table { border-collapse: collapse; width: 100%; font-size: 13px; }
-  th, td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: right; white-space: nowrap; }
-  th { background: var(--bg); position: sticky; top: 0; font-weight: 500; }
-  td.n { font-size: 14px; letter-spacing: 1px; }
-  .warn { color: var(--amber); font-weight: 700; }
   .choice { display: flex; gap: 8px; align-items: flex-start; padding: 8px 0; font-size: 15px; }
   .choice input { margin-top: 4px; width: 18px; height: 18px; }
   .kv { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; font-size: 14px; }
+  /* manager screen: green = fine, amber = check, red = problem */
+  .mtabs { display: flex; gap: 4px; background: #E7E5DE; border-radius: 12px; padding: 4px; margin-bottom: 1rem; }
+  .mtabs button { flex: 1; padding: 10px 4px; border: 0; border-radius: 9px; background: none; color: var(--text2); font-family: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+  .mtabs button.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .sthead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .sthead b { font-size: 18px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 13px; font-weight: 700; white-space: nowrap; background: #ECEAE4; color: var(--text2); }
+  .pill.good { background: #E4F2E5; color: #1F6324; } .pill.check { background: #FCEFD6; color: #855000; } .pill.bad { background: #FBE4E2; color: var(--red); }
+  .pct { font-size: 52px; font-weight: 700; line-height: 1.1; direction: ltr; text-align: right; }
+  .meter { height: 14px; border-radius: 7px; background: #E7E5DE; overflow: hidden; margin: 8px 0 14px; }
+  .meter i { display: block; height: 100%; border-radius: 7px; background: var(--green); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .pair div { background: var(--bg); border-radius: var(--radius-sm); padding: 10px 12px; }
+  .pair b { display: block; font-size: 26px; line-height: 1.2; }
+  .pair span { font-size: 14px; color: var(--text2); }
+  .pair .good b { color: var(--green); } .pair .bad b { color: var(--red); }
+  .alert { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; margin-top: 8px; border: 0; border-radius: var(--radius-sm); font-family: inherit; color: var(--text); text-align: right; cursor: pointer; }
+  .alert.check { background: #FCEFD6; } .alert.bad { background: #FBE4E2; }
+  .alert b { font-size: 24px; min-width: 44px; text-align: center; } .alert.check b { color: #855000; } .alert.bad b { color: var(--red); }
+  .alert span { flex: 1; font-size: 16px; font-weight: 500; } .alert small { display: block; font-size: 13px; font-weight: 400; color: var(--text2); }
+  .allgood { background: #E4F2E5; color: #1F6324; border-radius: var(--radius-sm); padding: 14px; font-size: 17px; font-weight: 700; text-align: center; }
+  .person { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #eee; font-size: 16px; }
+  .person:last-child { border-bottom: 0; } .person small { display: block; font-size: 13px; color: var(--text2); } .person b { font-size: 20px; }
+  .wig { padding: 12px 0; border-bottom: 1px solid #eee; font-size: 14px; color: var(--text2); line-height: 1.6; }
+  .wig .sthead { margin-bottom: 2px; } .wig .n { font-size: 21px; color: var(--text); }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -138,37 +153,61 @@
 
   <!-- ===== Manager ===== -->
   <div id="mgrView" class="hidden">
-    <div class="card">
-      <h2>ספירה נוכחית</h2>
-      <div id="stInfo" class="muted"></div>
-      <div id="startBox" class="hidden stack" style="margin-top:10px">
-        <label class="choice"><input type="radio" name="sttype" value="Inventory" checked>
-          <span><b>ספירת מלאי</b><br><span class="muted">כולל פאות בקונסיגנציה</span></span></label>
-        <label class="choice"><input type="radio" name="sttype" value="Accounting">
-          <span><b>ספירה חשבונאית</b><br><span class="muted">בלי קונסיגנציה (לא בבעלותנו)</span></span></label>
-        <button class="btn wide light" id="checkBtn">1. בדיקת הנתונים מהגיליון</button>
-        <div id="importInfo"></div>
-        <button class="btn wide hidden" id="freezeBtn">2. הקפאה ופתיחת ספירה</button>
+    <div class="mtabs" id="mtabs">
+      <button type="button" data-tab="mStatus" class="on">מצב הספירה</button>
+      <button type="button" data-tab="mLists">רשימות</button>
+      <button type="button" data-tab="mLookup">חיפוש פאה</button>
+    </div>
+    <div class="err" id="loadErr" style="margin:0 0 10px"></div>
+
+    <div id="mStatus">
+      <div class="card">
+        <div class="sthead hidden" id="stHead"><b id="stTitle"></b><span class="pill" id="stPill"></span></div>
+        <div id="stInfo" class="muted">טוען...</div>
+        <div id="startBox" class="hidden stack" style="margin-top:14px">
+          <h2>פתיחת ספירה חדשה</h2>
+          <label class="choice"><input type="radio" name="sttype" value="Inventory" checked>
+            <span><b>ספירת מלאי</b><br><span class="muted">כולל פאות בקונסיגנציה</span></span></label>
+          <label class="choice"><input type="radio" name="sttype" value="Accounting">
+            <span><b>ספירה חשבונאית</b><br><span class="muted">בלי קונסיגנציה (לא בבעלותנו)</span></span></label>
+          <button class="btn wide light" id="checkBtn">1. בדיקת הנתונים מהגיליון</button>
+          <div id="importInfo"></div>
+          <button class="btn wide hidden" id="freezeBtn">2. הקפאה ופתיחת ספירה</button>
+        </div>
+        <div class="err" id="mgrErr"></div>
       </div>
-      <button class="btn wide danger hidden" id="closeBtn" style="margin-top:12px">סגירת הספירה</button>
-      <div class="err" id="mgrErr"></div>
+
+      <div class="hidden" id="progressCard">
+        <div class="card">
+          <div class="sthead"><h2 style="margin:0">התקדמות</h2><span class="muted" id="updated"></span></div>
+          <div class="pct" id="pct"></div>
+          <div class="meter"><i id="meter"></i></div>
+          <div class="pair" id="pair"></div>
+          <div class="muted" id="totals"></div>
+        </div>
+        <div class="card"><h2>דורש בדיקה</h2><div id="alerts"></div></div>
+        <div class="card"><h2>צוות</h2><div id="byPerson"></div></div>
+      </div>
+
+      <div class="card hidden" id="closeCard">
+        <div class="muted" style="margin-bottom:10px">סוגרים רק אחרי שכולם סיימו לסרוק. אחרי הסגירה אי אפשר להמשיך.</div>
+        <button class="btn wide danger" id="closeBtn">סגירת הספירה</button>
+        <div class="err" id="closeErr"></div>
+      </div>
     </div>
 
-    <div class="card hidden" id="progressCard">
-      <h2>התקדמות <span class="muted" id="updated"></span></h2>
-      <div class="tiles" id="tiles"></div>
-      <div id="byPerson" class="muted" style="margin-top:10px"></div>
+    <div id="mLists" class="hidden">
+      <div class="card muted" id="noLists">אין עדיין נתונים להצגה.</div>
+      <div class="card hidden" id="reportCard">
+        <div class="chips" id="chips"></div>
+        <div class="muted" id="reportNote"></div>
+        <div id="reportList"></div>
+        <button class="btn wide light hidden" id="moreBtn" style="margin-top:10px">הצגת עוד</button>
+        <button class="btn wide light" id="xlsBtn" style="margin-top:10px">⬇ הורדה לאקסל (כל הדוחות)</button>
+      </div>
     </div>
 
-    <div class="card hidden" id="reportCard">
-      <h2>דוחות</h2>
-      <div class="chips" id="chips"></div>
-      <div class="muted" id="reportNote" style="margin-bottom:8px"></div>
-      <div class="tablewrap"><table id="reportTable"></table></div>
-      <button class="btn wide light" id="xlsBtn" style="margin-top:10px">⬇ הורדה לאקסל (כל הדוחות)</button>
-    </div>
-
-    <div class="card">
+    <div id="mLookup" class="card hidden">
       <h2>חיפוש פאה</h2>
       <form id="lookupForm" class="row">
         <input id="lookupIn" class="num" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12345">
@@ -696,13 +735,27 @@ function camError(e) {
 function selectedType() { return document.querySelector('input[name=sttype]:checked').value; }
 const TYPE_HE = { Inventory: 'ספירת מלאי (כולל קונסיגנציה)', Accounting: 'ספירה חשבונאית (בלי קונסיגנציה)' };
 
+function showMgrTab(id) {
+  document.querySelectorAll('#mtabs button').forEach(b => {
+    b.classList.toggle('on', b.dataset.tab === id);
+    $(b.dataset.tab).classList.toggle('hidden', b.dataset.tab !== id);
+  });
+}
+$('mtabs').onclick = e => { if (e.target.dataset.tab) showMgrTab(e.target.dataset.tab); };
+
 function renderStInfo(st) {
-  const open = st && st.status === 'Open';
+  const open = !!st && st.status === 'Open';
+  $('stHead').classList.toggle('hidden', !st);
+  if (st) {
+    $('stTitle').textContent = open ? 'ספירה פתוחה' : 'אין ספירה פתוחה';
+    $('stPill').textContent = open ? 'פתוחה' : 'סגורה';
+    $('stPill').className = 'pill' + (open ? ' good' : '');
+  }
   $('stInfo').textContent = !st ? 'עדיין לא בוצעה ספירה.'
-    : open ? 'פתוחה: ' + TYPE_HE[st.type] + ' · הוקפאה ' + st.started + ' ע"י ' + st.startedBy
-    : 'אין ספירה פתוחה. הספירה האחרונה (' + st.started + ') נסגרה ' + st.closed + '. הדוחות למטה הם שלה.';
+    : open ? TYPE_HE[st.type] + ' · נפתחה ' + st.started + ' ע"י ' + st.startedBy
+    : 'המספרים למטה הם של הספירה האחרונה: ' + TYPE_HE[st.type] + ', נפתחה ' + st.started + ', נסגרה ' + st.closed + '.';
   $('startBox').classList.toggle('hidden', open);
-  $('closeBtn').classList.toggle('hidden', !open);
+  $('closeCard').classList.toggle('hidden', !open);
 }
 
 $('checkBtn').addEventListener('click', async () => {
@@ -750,7 +803,7 @@ $('freezeBtn').addEventListener('click', async () => {
 
 $('closeBtn').addEventListener('click', async () => {
   if (queue.length) { alert('יש סריקות שעדיין לא נשמרו במכשיר הזה. המתינו שיישמרו.'); return; }
-  $('closeBtn').disabled = true; $('mgrErr').textContent = '';
+  $('closeBtn').disabled = true; $('closeErr').textContent = '';
   let missing = null;   // fresh number, not the one from the last refresh
   try { const now = await api({ action: 'm_report' }); if (now.ok && now.counts) missing = now.counts.missing; } catch (e) {}
   const warn = missing === null ? 'לא הצלחתי לבדוק כמה פאות עוד חסרות.\n\nלסגור את הספירה בכל זאת?'
@@ -762,16 +815,21 @@ $('closeBtn').addEventListener('click', async () => {
     if (!res.ok) throw new Error(res.message || res.error);
     await setStocktake(res.stocktake);
     loadReport();
-  } catch (e) { $('mgrErr').textContent = 'הסגירה נכשלה: ' + e.message; }
+  } catch (e) { $('closeErr').textContent = 'הסגירה נכשלה: ' + e.message; }
   finally { $('closeBtn').disabled = false; }
 });
 
 // ================================================================ manager: progress and reports
-let report = null, reportKey = 'problem';
+const PAGE = 100;
+let report = null, reportKey = 'problem', shown = PAGE, moreLists = false;
+const isMissing = r => r[1] === 'missing' || r[1] === 'missing_consign';
+// Not scanned, and since the freeze it left the store's stock (e.g. sold during the count)
+const leftStock = r => isMissing(r) && !!r[3] && r[3] !== r[2] && [G.OUT, G.FIX].includes(stGroup(r[3]));
 const REPORTS = [
   { key: 'problem', title: 'נסרקו אך לא במלאי', f: r => r[1] === 'problem' || r[1] === 'fix_found' },
-  { key: 'missing', title: 'חסרות', f: r => r[1] === 'missing' || r[1] === 'missing_consign' },
+  { key: 'missing', title: 'חסרות', f: isMissing },
   { key: 'unknown', title: 'מספרים לא מוכרים', f: r => r[1] === 'unknown' },
+  { key: 'left', title: 'לא נסרקו והסטטוס השתנה', f: leftStock, screenOnly: true },
   { key: 'fix', title: 'בתיקון', f: r => r[1] === 'fix_away' || r[1] === 'fix_found' },
   { key: 'consign', title: 'קונסיגנציה', f: r => ['ok_consign', 'missing_consign', 'consign_excluded'].includes(r[1]) },
   { key: 'typed', title: 'הוקלדו ידנית', f: r => r[6] === 'typed' },
@@ -805,44 +863,116 @@ async function loadReport() {
     const res = await api({ action: 'm_report' });
     if (!res.ok) throw new Error(res.message || res.error);
     report = res;
+    $('loadErr').textContent = '';
     renderStInfo(res.stocktake);
     renderReport();
-  } catch (e) { $('mgrErr').textContent = 'טעינת הדוחות נכשלה: ' + e.message; }
+  } catch (e) { $('loadErr').textContent = 'טעינת הנתונים נכשלה: ' + e.message; }
   if (view === 'mgr' && report && report.stocktake && report.stocktake.status === 'Open') reportTimer = setTimeout(loadReport, 30000);
+}
+
+const num = n => Number(n || 0).toLocaleString('en-US');
+const isOpen = () => report.stocktake.status === 'Open';
+const reportRows = rep => rep.dups ? report.dups : report.rows.filter(rep.f);
+
+// "31/12 11:26", "31/12/2026 11:26" or "11:26" -> a number that sorts by time (0 = unreadable)
+function timeRank(t) {
+  const m = /^(?:(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?,?\s+)?(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(t || '').trim());
+  if (!m) return 0;
+  const now = new Date();
+  const day = m[1] ? +m[1] : now.getDate(), month = m[2] ? m[2] - 1 : now.getMonth();
+  const year = m[3] ? +m[3] : now.getFullYear() - (month > now.getMonth() ? 1 : 0);   // a count can run over New Year
+  return new Date(year, month, day, +m[4], +m[5], +(m[6] || 0)).getTime();
+}
+
+function openList(key) {
+  reportKey = key; shown = PAGE;
+  renderLists(); showMgrTab('mLists'); window.scrollTo(0, 0);
 }
 
 function renderReport() {
   const has = !!(report && report.stocktake);
   $('progressCard').classList.toggle('hidden', !has);
   $('reportCard').classList.toggle('hidden', !has);
+  $('noLists').classList.toggle('hidden', has);
   if (!has) return;
-  const c = report.counts;
-  $('updated').textContent = '· עודכן ' + timeNow();
-  $('tiles').textContent = '';
-  [['צפויות', c.expected], ['נסרקו', c.scanned], ['תקינות', c.ok], ['חסרות', c.missing],
-   ['לא במלאי', c.problems], ['לא מוכרות', c.unknown], ['כפולות', c.dups], ['הוקלדו', c.typed]]
-    .forEach(([t, v]) => $('tiles').append(el('div', { className: 'tile' }, el('b', { textContent: v }), el('span', { textContent: t }))));
-  $('byPerson').textContent = Object.keys(report.byPerson).length
-    ? 'לפי סורק/ת: ' + Object.entries(report.byPerson).map(([k, v]) => k + ' ' + v).join(' · ') : '';
+  renderProgress(); renderLists();
+}
 
+function renderProgress() {
+  const c = report.counts, open = isOpen();
+  const found = Math.max(0, c.expected - c.missing);
+  const share = c.expected ? found / c.expected * 100 : 0;
+  $('updated').textContent = 'עודכן ' + timeNow();
+  $('pct').textContent = (found && share < 1 ? '<1' : Math.floor(share)) + '%';
+  $('meter').style.width = share + '%';
+  $('pair').textContent = '';
+  $('pair').append(
+    el('div', { className: 'good' }, el('b', { textContent: num(found) }), el('span', { textContent: 'נמצאו מתוך ' + num(c.expected) })),
+    el('div', { className: !open && c.missing ? 'bad' : '' }, el('b', { textContent: num(c.missing) }), el('span', { textContent: open ? 'נשאר לספור' : 'חסרות' })));
+  $('totals').textContent = 'סה"כ נסרקו ' + num(c.scanned) + ' · הוקלדו ידנית ' + num(c.typed) + ' · סריקות כפולות ' + num(c.dups);
+
+  const alerts = [
+    ...(open ? [] : [['missing', 'bad', 'חסרות', 'היו אמורות להיות בחנות ולא נסרקו']]),
+    ['problem', 'bad', 'נסרקו אך לא במלאי', 'נמצאות בחנות, אבל לפי הגיליון לא אמורות להיות בה'],
+    ['unknown', 'check', 'מספרים לא מוכרים', 'נסרקו, אבל לא קיימים ברשימת המלאי'],
+    ['left', 'check', 'לא נסרקו והסטטוס השתנה', 'מאז פתיחת הספירה. ייתכן שנמכרו']
+  ].map(a => [...a, reportRows(REPORTS.find(x => x.key === a[0])).length]).filter(a => a[4]);
+  $('alerts').textContent = '';
+  if (!alerts.length) $('alerts').append(el('div', { className: 'allgood', textContent: '✓ הכל תקין' }));
+  alerts.forEach(([key, kind, title, sub, n]) => $('alerts').append(
+    el('button', { type: 'button', className: 'alert ' + kind, onclick: () => openList(key) },
+      el('b', { textContent: num(n) }), el('span', null, title, el('small', { textContent: sub })), '‹')));
+
+  const last = {};
+  report.rows.forEach(r => { const t = timeRank(r[4]); if (r[5] && t && !(last[r[5]] && last[r[5]].t >= t)) last[r[5]] = { t, text: r[4] }; });
+  const people = Object.entries(report.byPerson).sort((a, b) => b[1] - a[1]);
+  $('byPerson').textContent = '';
+  if (!people.length) $('byPerson').append(el('div', { className: 'muted', textContent: 'עדיין אף אחד לא סרק.' }));
+  people.forEach(([name, n]) => $('byPerson').append(el('div', { className: 'person' },
+    el('span', null, name, el('small', { textContent: last[name] ? 'סריקה אחרונה: ' + last[name].text : '' })), el('b', { textContent: num(n) }))));
+}
+
+const MAIN_LISTS = ['problem', 'unknown', 'left', 'missing'];
+const RESULT_KIND = { ok: 'good', ok_consign: 'good', problem: 'bad', fix_found: 'bad', unknown: 'check' };
+
+function renderLists() {
+  const open = isOpen();
+  const main = REPORTS.filter(x => MAIN_LISTS.includes(x.key)).sort((a, b) => MAIN_LISTS.indexOf(a.key) - MAIN_LISTS.indexOf(b.key));
+  const rest = REPORTS.filter(x => !MAIN_LISTS.includes(x.key));
+  const extra = moreLists || rest.some(x => x.key === reportKey);
   $('chips').textContent = '';
-  REPORTS.forEach(rep => {
-    const n = rep.dups ? report.dups.length : report.rows.filter(rep.f).length;
-    $('chips').append(el('button', { className: 'chip' + (rep.key === reportKey ? ' on' : ''), textContent: rep.title + ' (' + n + ')',
-      onclick: () => { reportKey = rep.key; renderReport(); } }));
-  });
+  (extra ? main.concat(rest) : main).forEach(x => $('chips').append(el('button', {
+    type: 'button', className: 'chip' + (x.key === reportKey ? ' on' : ''),
+    textContent: (x.key === 'missing' && open ? 'נשאר לספור' : x.title) + ' (' + num(reportRows(x).length) + ')',
+    onclick: () => openList(x.key) })));
+  if (!extra) $('chips').append(el('button', { type: 'button', className: 'chip', textContent: 'עוד...', onclick: () => { moreLists = true; renderLists(); } }));
 
   const rep = REPORTS.find(x => x.key === reportKey);
-  const head = rep.dups ? DUP_HEAD : ROW_HEAD;
-  let data = rep.dups ? report.dups.map(dupCells) : report.rows.filter(rep.f).sort((a, b) => a[0] - b[0]).map(rowCells);
-  const total = data.length;
-  data = data.slice(0, 500);
-  $('reportNote').textContent = total > 500 ? 'מוצגות 500 שורות ראשונות מתוך ' + total + '. הרשימה המלאה באקסל.'
-    : reportKey === 'missing' ? 'סימן ⚠ = הסטטוס השתנה מאז ההקפאה (למשל נמכרה במהלך הספירה).' : '';
-  const t = $('reportTable'); t.textContent = '';
-  t.append(el('tr', null, ...head.map(h => el('th', { textContent: h }))));
-  if (!data.length) t.append(el('tr', null, el('td', { textContent: 'אין שורות', colSpan: head.length })));
-  data.forEach(cells => t.append(el('tr', null, ...cells.map((v, i) => el('td', { className: i === (rep.dups ? 1 : 0) ? 'n' : '', textContent: v == null ? '' : v })))));
+  const data = rep.dups ? report.dups : reportRows(rep).sort((a, b) => a[0] - b[0]);
+  $('reportNote').textContent = data.length > shown ? 'מוצגות ' + num(shown) + ' מתוך ' + num(data.length) + '. הרשימה המלאה באקסל.' : '';
+  $('moreBtn').classList.toggle('hidden', data.length <= shown);
+  $('reportList').textContent = '';
+  if (!data.length) $('reportList').append(el('div', { className: 'allgood', textContent: 'אין פאות ברשימה הזאת' }));
+  data.slice(0, shown).forEach(r => $('reportList').append(rep.dups ? dupCard(r) : wigCard(r, open)));
+}
+$('moreBtn').onclick = () => { shown += PAGE; renderLists(); };
+
+function card(number, kind, label, lines) {
+  return el('div', { className: 'wig' },
+    el('div', { className: 'sthead' }, el('span', { className: 'n', textContent: number }), el('span', { className: 'pill ' + kind, textContent: label })),
+    ...lines.filter(Boolean).map(t => el('div', { textContent: t })));
+}
+function wigCard(r, open) {
+  const miss = isMissing(r), changed = r[3] && r[2] && r[3] !== r[2];
+  const label = miss && open ? (r[1] === 'missing_consign' ? 'טרם נסרקה (קונסיגנציה)' : 'טרם נסרקה') : RESULT_HE[r[1]] || r[1];
+  const status = r[1] === 'unknown' && !r[3] ? '' : changed ? 'סטטוס בפתיחה: ' + stHe(r[2]) + ' · כעת: ' + stHe(r[3])
+    : r[2] && !r[3] ? 'סטטוס בפתיחה: ' + stHe(r[2]) + ' · כעת לא בגיליון' : 'סטטוס: ' + stHe(r[3] || r[2]);
+  return card(r[0], miss ? (leftStock(r) ? 'check' : open ? '' : 'bad') : RESULT_KIND[r[1]] || '', label,
+    [status, r[5] && 'נסרקה ע"י ' + [r[5], r[4], METHOD_HE[r[6]]].filter(Boolean).join(' · ')]);
+}
+function dupCard(d) {
+  return card(d[1], '', 'סריקה כפולה', ['נסרקה שוב ע"י ' + [d[2], d[0], METHOD_HE[d[5]] || d[5]].filter(Boolean).join(' · '),
+    'נספרה לראשונה ע"י ' + [d[3], d[4]].filter(Boolean).join(' · ')]);
 }
 
 $('xlsBtn').addEventListener('click', async () => {
@@ -858,7 +988,7 @@ $('xlsBtn').addEventListener('click', async () => {
       ['צפויות', c.expected], ['נסרקו', c.scanned], ['תקינות', c.ok], ['חסרות', c.missing], ['נסרקו אך לא במלאי', c.problems],
       ['מספרים לא מוכרים', c.unknown], ['סריקות כפולות', c.dups], ['הוקלדו ידנית', c.typed]
     ]), 'סיכום');
-    REPORTS.forEach(rep => {
+    REPORTS.filter(rep => !rep.screenOnly).forEach(rep => {
       const data = rep.dups ? report.dups.map(dupCells) : report.rows.filter(rep.f).sort((a, b) => a[0] - b[0]).map(rowCells);
       const sheet = XLSX.utils.aoa_to_sheet([rep.dups ? DUP_HEAD : ROW_HEAD].concat(data));
       XLSX.utils.book_append_sheet(wb, sheet, rep.title.slice(0, 31));
