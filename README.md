@@ -10,6 +10,7 @@ Interface in Hebrew. Works on iPhone and Android (Safari / Chrome — not inside
 ```
   Master stock sheet (Google Sheets)
         │  IMPORTRANGE — column A (wig number) and column N (status) only
+        │  (wig place and description come the same way from the Storage Management sheet)
         ▼
   "Wig Stocktake" Google Sheet  ◄──►  Apps Script (attached to that sheet)
                                             ▲
@@ -34,13 +35,14 @@ The camera can't be used inside an Apps Script page on iPhone, which is why the 
 |---|---|---|
 | **Summary** | Current/last count: totals, scans per person, list of wigs to check | Script (auto) |
 | **Settings** | Staff PIN, Manager PIN, each status's group and Hebrew name | Manager |
-| **Import** | IMPORTRANGE of master columns A (wig number) and N (status) | Formulas only |
+| **Import** | IMPORTRANGE of master columns A (wig number) and N (status), and of place and description from Storage Management | Formulas only |
 | **Stocktakes** | One row per count: type, opened/closed, by whom, totals | Script |
 | **Snapshot** | Frozen copy of Import for the open count | Script |
 | **Scans** | Each wig counted in the current count (time, who, scanned/typed, device) | Script |
 | **Duplicates** | Repeat scans of a wig already counted | Script |
 | **Results** | Per-wig result of every closed count (history) | Script |
 | **Scan log** | Every scan, duplicate and removed scan of every closed count | Script |
+| **Area log** | Who started, left or finished each wall or drawer, and how many wigs were not found there | Script |
 
 Don't edit Snapshot, Scans or Duplicates by hand.
 
@@ -56,19 +58,20 @@ Don't edit Snapshot, Scans or Duplicates by hand.
 ## How a count works
 
 1. **Manager opens a count** — chooses Inventory or Accounting, checks the import, then freezes it. The Import tab is copied to Snapshot; this frozen list is what the count is compared against, even if the master sheet changes during the count.
-2. **Staff scan** — each wig is saved once with date, time, who, scanned or typed, and device. Staff see only "נקלט ✓" (captured) or "כבר נספרה" (already counted). Scans queue on the phone if the connection drops and save automatically when it returns.
-3. **Manager follows progress** — live totals and reports in the app (manager PIN), or the Summary tab in the sheet.
-4. **Manager closes the count** — results are saved to Results and Scan log, and the Summary tab is updated.
+2. **Staff choose a wall or drawer** on the store map. If someone is already there, the app says so. "סיימתי כאן" lists the wigs that should be there and were not scanned. The map comes from the script, not from this page.
+3. **Staff scan** — typing appears only after a scan that failed. A wig that is not supposed to be in the store, or is not in the list, is saved only after "האם זה המספר הנכון?". Staff can undo their own last scan. Each wig is saved once with date, time, who, scanned or typed, and device. Staff see only "נקלט ✓" (captured) or "כבר נספרה" (already counted). Scans queue on the phone if the connection drops and save automatically when it returns.
+4. **Manager follows progress** — live totals and reports in the app (manager PIN), or the Summary tab in the sheet.
+5. **Manager closes the count** — results are saved to Results and Scan log, and the Summary tab is updated.
 
 ## Reports
 
-Scanned but not in stock · Missing (with a flag if the status changed during the count) · Unknown numbers · Fix-Return · Consignment · Typed by hand (possible barcode problems) · Duplicate scans. All downloadable to Excel; wig lookup shows a wig's current status and its history across counts.
+Scanned but not in stock · Missing (with a flag if the status changed during the count) · Unknown numbers · In the wrong place (managers only) · Fix-Return · Consignment · Typed by hand (possible barcode problems) · Duplicate scans. All downloadable to Excel; wig lookup shows a wig's current status and its history across counts.
 
 ## Access and privacy
 
 - Two PINs: **staff** (scanning only) and **manager** (opening/closing counts, reports, lookup, undo). PINs are checked by the Apps Script, never in this page's code.
 - The script is restricted to its own spreadsheet (`@OnlyCurrentDoc`) and cannot open the master sheet.
-- Only wig numbers and statuses reach the app. Customer details never leave the master sheet.
+- Only wig numbers, statuses, places and descriptions reach the app; staff phones never receive statuses. Customer details never leave the master sheet.
 - Never put PINs, passwords or customer data in this repository — it is public.
 
 ## Updating

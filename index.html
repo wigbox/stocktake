@@ -79,6 +79,25 @@
   .choice input { margin-top: 4px; width: 18px; height: 18px; }
   .kv { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; font-size: 14px; }
   .hidden { display: none !important; }
+  .map svg { display: block; width: 100%; height: auto; margin-bottom: 8px; }
+  .map g { cursor: pointer; } .map text { font-family: 'Heebo', sans-serif; font-weight: 700; text-anchor: middle; }
+  .walls button { display: grid; grid-template-columns: 4.2em 1fr auto; gap: 8px; align-items: center; width: 100%; min-height: 48px; padding: 8px 4px; text-align: right;
+                  background: none; border: none; border-bottom: 1px solid #eee; font-family: inherit; font-size: 14px; color: var(--text); cursor: pointer; }
+  .walls b { font-size: 16px; } .walls .who2 { display: block; color: var(--blue); font-weight: 500; }
+  .left2 { white-space: nowrap; color: var(--text2); } .left2.full { color: var(--green); font-weight: 700; } .left2.gaps { color: var(--amber); font-weight: 700; }
+  .drawers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .drawers button { min-height: 52px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font-family: inherit; font-size: 16px; font-weight: 700; color: var(--text); cursor: pointer; }
+  .drawers .left2 { display: block; font-size: 12px; font-weight: 400; }
+  .here { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .here h2 { font-size: 22px; margin: 0; }
+  .here .cnt { text-align: center; line-height: 1.1; } .here .cnt b { display: block; font-size: 34px; }
+  .undo { background: none; border: none; color: var(--red); text-decoration: underline; font-family: inherit; font-size: 13px; min-height: 32px; padding: 0 6px; cursor: pointer; }
+  #pop { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.6); display: flex; padding: 16px; overflow: auto; }
+  #pop > div { margin: auto; width: 100%; max-width: 420px; background: var(--surface); border-radius: var(--radius); padding: 1.25rem; }
+  #pop h2 { font-size: 21px; margin-bottom: 8px; } #pop p { font-size: 16px; }
+  #pop .big { font-size: 46px; font-weight: 700; letter-spacing: 4px; direction: ltr; text-align: center; margin: 6px 0; }
+  #pop .nums { display: flex; flex-wrap: wrap; gap: 6px; max-height: 42vh; overflow: auto; margin: 12px 0; }
+  #pop .nums span { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; font-weight: 700; direction: ltr; }
+  #pop .btn { width: 100%; margin-top: 10px; white-space: normal; }
 </style>
 </head>
 <body>
@@ -110,7 +129,18 @@
   <!-- ===== Scanning ===== -->
   <div id="scanView" class="hidden">
     <div class="card" id="scanMsg"></div>
+    <div id="pickArea" class="hidden">
+      <div class="card"><h2>איפה סופרים עכשיו?</h2><p class="muted" style="margin-bottom:10px">לוחצים על הקיר במפה, או בוחרים מהרשימה.</p><div class="map" id="pickMap"></div></div>
+      <div class="card"><h2>קירות</h2><div class="walls" id="pickWalls"></div></div>
+      <div class="card" id="pickDrawersCard"><h2>מגירות</h2><div class="drawers" id="pickDrawers"></div></div>
+      <div class="card" id="pickOtherCard"><h2>עוד</h2><div class="walls" id="pickOther"></div></div>
+    </div>
     <div id="scanArea" class="hidden">
+      <div class="card hidden" id="hereCard">
+        <div class="here"><div><h2 id="hereName"></h2><div class="muted" id="hereWhat"></div></div><div class="cnt"><b id="hereLeft"></b><span class="muted">נשארו</span></div></div>
+        <div class="muted" id="hereWith" style="margin-top:6px"></div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="finishBtn" type="button" style="flex:1">סיימתי כאן</button><button class="btn light" id="changeBtn" type="button">החלפת מקום</button></div>
+      </div>
       <div class="bar" id="bar"><span id="barText"></span><span id="barMs"></span></div>
       <div class="card">
         <button class="btn wide" id="camBtn">📷 הפעלת מצלמה</button>
@@ -160,6 +190,14 @@
       <div id="byPerson" class="muted" style="margin-top:10px"></div>
     </div>
 
+    <div class="card hidden" id="areasCard">
+      <h2>קירות ומגירות</h2>
+      <div class="muted" id="areasSum" style="margin-bottom:8px"></div>
+      <div id="areasWho" style="margin-bottom:10px"></div>
+      <div class="map" id="mgrMap"></div>
+      <div class="drawers" id="mgrDrawers"></div>
+    </div>
+
     <div class="card hidden" id="reportCard">
       <h2>דוחות</h2>
       <div class="chips" id="chips"></div>
@@ -179,6 +217,7 @@
   </div>
 </div>
 
+<div id="pop" class="hidden" role="dialog" aria-modal="true"><div id="popBox"></div></div>
 <div id="overlay"><div class="big" id="ovNum"></div><div class="msg" id="ovMsg"></div><div class="sub" id="ovSub"></div></div>
 
 <script>
@@ -211,6 +250,10 @@ let stocktake = null;                     // current stocktake info from the ser
 let snap = null;                          // frozen list: { id, type, statuses: [[name, group, he]], data: { wig: index } }
 let known = {};                           // wig -> { by, time } already counted in this stocktake
 const rows = {};                          // client id -> row on screen
+let board = null;                         // walls and drawers with their progress, from the server
+let layout = null;                        // the store map: comes from the script, because this page is public
+let hasBoard = null;                      // false = the script is older than this page: plain scanning
+let area = null;                          // where this person is counting now
 const $ = id => document.getElementById(id);
 
 function el(tag, props, ...kids) {
@@ -230,7 +273,7 @@ function timeNow() { return new Date().toTimeString().slice(0, 5); }
 
 async function api(payload) {
   // text/plain body = no CORS preflight, which Apps Script can't answer
-  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ pin: user && user.pin, by: user && user.name }, payload)) });
+  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ v: 2, pin: user && user.pin, by: user && user.name }, payload)) });
   return res.json();
 }
 
@@ -300,9 +343,9 @@ function showWho() {
 
 function signOut(msg) {
   user = null; store.set('st_user', null);
-  snap = null; stocktake = null;
+  snap = null; stocktake = null; board = null; area = null; closePop();
   stopCamera(); showTyping(false);
-  ['scanView', 'mgrView', 'nav'].forEach(id => $(id).classList.add('hidden'));
+  ['scanView', 'mgrView', 'nav', 'scanArea', 'pickArea'].forEach(id => $(id).classList.add('hidden'));
   $('setup').classList.remove('hidden');
   $('who').textContent = ''; $('setupErr').textContent = msg || '';
 }
@@ -314,7 +357,7 @@ function showView(v) {
   $('mgrView').classList.toggle('hidden', v !== 'mgr');
   $('navScan').classList.toggle('on', v === 'scan');
   $('navMgr').classList.toggle('on', v === 'mgr');
-  if (v === 'mgr') { stopCamera(); loadReport(); }
+  if (v === 'mgr') { stopCamera(); renderAreas(); loadReport(); }
 }
 $('navScan').onclick = () => showView('scan');
 $('navMgr').onclick = () => showView('mgr');
@@ -323,39 +366,199 @@ $('navMgr').onclick = () => showView('mgr');
 async function setStocktake(st) {
   stocktake = st;
   const open = st && st.status === 'Open';
+  if (st) queue = queue.filter(q => !q.ask || q.ok || (open && q.sid === st.id)); store.set('st_queue', queue);   // questions about a closed count
+  const at = store.get('st_area', null);
+  area = open && at && at.sid === st.id && at.by === user.name ? at.area : null;
   if (!open) {
-    stopCamera();
-    $('scanArea').classList.add('hidden');
+    stopCamera(); board = null; renderAreas();
+    ['scanArea', 'pickArea'].forEach(id => $(id).classList.add('hidden'));
     $('scanMsg').classList.remove('hidden');
     $('scanMsg').textContent = 'אין ספירה פתוחה כרגע.' + (user && user.role === 'manager' ? ' אפשר לפתוח ספירה בלשונית "ניהול ודוחות".' : ' יש לבקש ממנהל/ת לפתוח ספירה.');
     return;
   }
   if (snap && snap.id === st.id && (snap.data || user.role !== 'manager')) { showScanArea(); return; }
-  if (!snap || snap.id !== st.id) known = {};   // new stocktake: nothing counted yet
+  if (!snap || snap.id !== st.id) { known = {}; board = null; }   // new stocktake: nothing counted yet
+  ['scanArea', 'pickArea'].forEach(id => $(id).classList.add('hidden'));
+  $('scanMsg').classList.remove('hidden');
+  $('scanMsg').textContent = 'טוען...';
   if (user.role !== 'manager') {   // staff phones never receive the stock list
     snap = { id: st.id, type: st.type, data: null };
-    refreshKnown(); showScanArea(); return;
+    await refreshKnown(); if (user && stocktake === st) showScanArea(); return;
   }
   const cached = store.get('st_snap', null);
-  if (cached && cached.id === st.id) { snap = cached; refreshKnown(); showScanArea(); return; }
-  $('scanArea').classList.add('hidden');
-  $('scanMsg').classList.remove('hidden');
+  if (cached && cached.id === st.id) { snap = cached; await refreshKnown(); if (user && stocktake === st) showScanArea(); return; }
   $('scanMsg').textContent = 'טוען את רשימת המלאי...';
   try {
     const res = await api({ action: 'snapshot' });
     if (!res.ok) throw new Error(res.error);
     snap = { id: res.stocktake.id, type: res.stocktake.type, statuses: res.statuses, data: res.data };
     store.set('st_snap', snap);
-    refreshKnown();
-    showScanArea();
+    await refreshKnown();
+    if (user && stocktake === st) showScanArea();
   } catch (e) {
     $('scanMsg').textContent = 'טעינת רשימת המלאי נכשלה. בדקו חיבור ורעננו את הדף.';
   }
 }
 function showScanArea() {
+  const pick = !!(board && board.areas.length && !area);
   $('scanMsg').classList.add('hidden');
-  $('scanArea').classList.remove('hidden');
-  updateBar();
+  $('scanArea').classList.toggle('hidden', pick);
+  $('pickArea').classList.toggle('hidden', !pick);
+  if (pick) { if (scanning) stopCamera(); renderPick(); } else renderHere();
+  updateBar(); nextAsk();
+}
+
+// ================================================================ walls and drawers
+const isWall = a => /^\d+$/.test(a), isDrawer = a => /^[A-Z]\d+$/.test(a);
+const areaHe = a => !a ? '' : isWall(a) ? 'קיר ' + a : isDrawer(a) ? 'מגירה ' + a : a === 'WASH' ? 'חפיפה' : 'בלי מקום';
+const areaRow = a => board && board.areas.find(x => x[0] === a);
+const wallInfo = a => (layout || []).find(w => w[0] === a);
+const areaWhat = a => { const w = wallInfo(a); return w ? w[2] : a === 'WASH' ? 'בחפיפה או ממתינות לחפיפה' : a === 'NONE' ? 'פאות שלא רשום להן מקום' : ''; };
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+// [text, class]: what is left in an area. Row: [area, should be there, counted, finished, who is there]
+function areaLeft(x) {
+  const left = x[1] - x[2];
+  if (!x[1]) return ['ריק', ''];
+  if (!left) return ['הושלם ✓', 'full'];
+  return x[3] ? ['נסגר · חסרות ' + left, 'gaps'] : ['נשארו ' + left, ''];
+}
+const others = x => x[4].filter(n => n !== user.name);
+
+function mapHtml() {
+  if (!layout) return '';
+  const FILL = { full: '#2E7D32', gaps: '#F0B04A', part: '#A9D5B4', none: '#D6D5CE' };
+  return [[1, 'חדר קדמי', '-165 -15 850 935'], [2, 'חדר אחורי', '-990 50 960 435']].map(([room, name, box]) =>
+    '<div class="label">' + name + '</div><svg viewBox="' + box + '" role="img" aria-label="' + name + '">' + ['shape', 'number'].map(part => layout.filter(w => w[1] === room).map(w => {   // numbers last, so no wall hides them
+      const x = areaRow(w[0]) || [w[0], 0, 0, 0, []], s = areaLeft(x)[1] || (x[2] ? 'part' : 'none'), f = FILL[s];
+      const shape = typeof w[5] === 'string' ? '<polyline points="' + esc(w[5]) + '" fill="none" stroke="' + f + '" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>'
+        : '<rect x="' + w[5][0] + '" y="' + w[5][1] + '" width="' + w[5][2] + '" height="' + w[5][3] + '" rx="6" fill="' + f + '"/>';
+      if (part === 'shape') return '<g data-a="' + esc(w[0]) + '">' + shape + '</g>';
+      return '<g data-a="' + esc(w[0]) + '" role="button" aria-label="' + esc(areaHe(w[0]) + ', ' + areaLeft(x)[0]) + '">' +
+        '<circle cx="' + w[3] + '" cy="' + w[4] + '" r="43" fill="' + (s === 'none' ? '#fff' : f) + '" stroke="#1A1A18" stroke-width="4"/>' +
+        '<text x="' + w[3] + '" y="' + (w[4] + 15) + '" font-size="44" fill="' + (s === 'full' ? '#fff' : '#1A1A18') + '">' + esc(w[0]) + '</text>' +
+        (x[4].length ? '<circle cx="' + (w[3] + 34) + '" cy="' + (w[4] - 34) + '" r="15" fill="#1565C0" stroke="#fff" stroke-width="4"/>' : '') + '</g>';
+    }).join('')).join('') + '</svg>').join('');
+}
+function onArea(box, fn) { box.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => fn(b.dataset.a); }); }
+function areaButton(x) {
+  const [t, c] = areaLeft(x), who = others(x);
+  return isDrawer(x[0]) ? '<button type="button" data-a="' + x[0] + '">' + x[0] + '<span class="left2 ' + c + '">' + t + '</span>' + (who.length ? '<span class="left2" style="color:var(--blue)">' + esc(who.join(', ')) + '</span>' : '') + '</button>'
+    : '<button type="button" data-a="' + x[0] + '"><b>' + areaHe(x[0]) + '</b><span>' + esc(areaWhat(x[0])) + (who.length ? '<span class="who2">כאן עכשיו: ' + esc(who.join(', ')) + '</span>' : '') + '</span><span class="left2 ' + c + '">' + t + '</span></button>';
+}
+const byArea = f => board.areas.filter(x => f(x[0])).sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true }));
+function renderPick() {
+  $('pickMap').innerHTML = mapHtml();
+  const part = (id, list) => { $(id).innerHTML = list.map(areaButton).join(''); if ($(id + 'Card')) $(id + 'Card').classList.toggle('hidden', !list.length); };
+  part('pickWalls', byArea(isWall)); part('pickDrawers', byArea(isDrawer)); part('pickOther', byArea(a => !isWall(a) && !isDrawer(a)));
+  onArea($('pickArea'), enterArea);
+}
+function renderHere() {
+  $('hereCard').classList.toggle('hidden', !area || !board);
+  const x = area && areaRow(area); if (!x) return;
+  $('hereName').textContent = areaHe(area); $('hereWhat').textContent = areaWhat(area);
+  $('hereLeft').textContent = x[1] - x[2];
+  $('hereWith').textContent = others(x).length ? 'עובדים כאן ביחד: ' + others(x).join(', ') : '';
+}
+// The manager's view: who is where, and how far each wall is.
+function renderAreas() {
+  const on = !!(board && board.areas.length); $('areasCard').classList.toggle('hidden', !on); if (!on) return;
+  const real = board.areas.filter(x => x[1]), closed = real.filter(x => x[3] || x[1] === x[2]);
+  $('areasSum').textContent = 'הסתיימו ' + closed.length + ' מתוך ' + real.length + ' מקומות';
+  $('areasWho').textContent = '';
+  const at = board.areas.filter(x => x[4].length);
+  if (at.length) at.forEach(x => $('areasWho').append(kv(x[4].join(', '), areaHe(x[0])))); else $('areasWho').append(el('div', { className: 'muted', textContent: 'אף אחד לא סופר כרגע' }));
+  $('mgrMap').innerHTML = mapHtml();
+  $('mgrDrawers').innerHTML = byArea(a => !isWall(a)).map(x => areaButton(x).replace('<b>', '').replace('</b>', '')).join('');
+  onArea($('areasCard'), a => {
+    const x = areaRow(a); if (!x) return;
+    pop({ title: areaHe(a), text: areaWhat(a) + '\nנספרו ' + x[2] + ' מתוך ' + x[1] + (x[3] && x[1] > x[2] ? '. נסגר, ' + (x[1] - x[2]) + ' לא נמצאו' : '') + (x[4].length ? '\nכאן עכשיו: ' + x[4].join(', ') : ''), buttons: [['סגירה', 'light']] });
+  });
+}
+function setArea(a) { area = a; store.set('st_area', a ? { sid: stocktake.id, by: user.name, area: a } : null); }
+let entering = false;
+async function enterArea(a) {
+  if (entering) return; entering = true;
+  try {
+    const res = await api({ action: 'enter', area: a });
+    if (!res.ok) { if (res.error === 'no_open') poll(); else throw new Error(res.error); return; }
+    setArea(a); showScanArea(); window.scrollTo(0, 0);
+    if (res.others.length) pop({ title: res.others.join(', ') + ' כבר ב' + areaHe(a), text: 'עובדים כאן ביחד?',
+      buttons: [['כן, עובדים ביחד', ''], ['לא, לבחור מקום אחר', 'light', leaveArea]] });
+  } catch (e) { pop({ title: 'אין חיבור', text: 'המקום לא נרשם. אפשר לנסות שוב.', buttons: [['הבנתי', '']] }); }
+  finally { entering = false; }
+}
+function leaveArea() {
+  const a = area; if (!a) return;
+  setArea(null); showScanArea(); window.scrollTo(0, 0);
+  api({ action: 'leave', area: a }).then(refreshKnown).catch(() => {});
+}
+$('changeBtn').onclick = leaveArea;
+async function finishArea(sure) {
+  if (queue.length) { flush(); pop({ title: 'עוד רגע', text: 'יש סריקות שעדיין לא נשמרו. אפשר לנסות שוב בעוד כמה שניות.', buttons: [['הבנתי', '']] }); return; }
+  $('finishBtn').disabled = true;
+  try {
+    const a = area, res = await api({ action: 'finish', area: a, sure: !!sure }), n = res.left && res.left.length;
+    if (!res.ok) { if (res.error === 'no_open') poll(); else throw new Error(res.error); return; }
+    if (!res.finished) {
+      stopCamera();
+      pop({ title: n === 1 ? 'פאה אחת אמורה להיות כאן ולא נסרקה' : n + ' פאות אמורות להיות כאן ולא נסרקו', text: n === 1 ? 'בטוח שהיא לא שם?' : 'בטוח שהן לא שם?', nums: res.left,
+        buttons: [['חוזרים לחפש', ''], [n === 1 ? 'חיפשתי, היא לא כאן' : 'חיפשתי, הן לא כאן', 'light', () => finishArea(true)]] });
+      return;
+    }
+    setArea(null); await refreshKnown(); showScanArea(); window.scrollTo(0, 0);
+    pop({ title: areaHe(a) + (n ? ' נסגר' : ' הושלם ✓'), text: n ? (n === 1 ? 'פאה אחת לא נמצאה.' : n + ' פאות לא נמצאו.') : 'כל הפאות שכאן נספרו.', buttons: [['למקום הבא', '']] });
+  } catch (e) { pop({ title: 'אין חיבור', text: 'אפשר לנסות שוב בעוד רגע.', buttons: [['הבנתי', '']] }); }
+  finally { $('finishBtn').disabled = false; }
+}
+$('finishBtn').onclick = () => finishArea(false);
+
+// ================================================================ questions
+const popOpen = () => !$('pop').classList.contains('hidden');
+function closePop() { $('pop').classList.add('hidden'); $('popBox').textContent = ''; }
+// buttons: [text, class, what to do]. A tap in the first half second is ignored: it was meant for the screen underneath.
+function pop({ title, text, big, nums, buttons }) {
+  const t0 = Date.now(), box = $('popBox'); box.textContent = '';
+  if (document.activeElement) document.activeElement.blur();
+  $('overlay').style.display = 'none';
+  box.append(el('h2', { textContent: title }));
+  if (big) box.append(el('div', { className: 'big', textContent: big }));
+  if (text) box.append(el('p', { textContent: text, style: 'white-space:pre-line' }));
+  if (nums) box.append(el('div', { className: 'nums' }, ...nums.map(n => el('span', { textContent: n }))));
+  buttons.forEach(([label, cls, fn]) => box.append(el('button', { type: 'button', className: 'btn ' + cls, textContent: label,
+    onclick: () => { if (Date.now() - t0 < 500) return; closePop(); if (fn) fn(); setTimeout(nextAsk, 200); } })));
+  $('pop').classList.remove('hidden');
+}
+// "Is this the right number?" The server asks for a wig that shouldn't be in the store, or isn't in the list. Nothing is saved without a yes.
+function nextAsk() {
+  const q = queue.find(i => i.ask && !i.ok);
+  if (!q || !user || popOpen() || !stocktake || stocktake.status !== 'Open' || q.sid !== stocktake.id) return;
+  const why = user.role === 'manager' && snap && snap.data ? classify(q.number) : null;   // only managers see the reason
+  sound('bad');
+  pop({ title: 'האם זה המספר הנכון?', big: q.number, text: why && why.kind !== 'ok' ? why.msg + '. ' + why.sub : '', buttons: [
+    ['כן, זה נכון', '', () => { q.ok = true; store.set('st_queue', queue); setSave(rows[q.cid], '⏳ שומר'); scheduleFlush(0); }],
+    ['לא, לסרוק שוב', 'light', () => {
+      queue = queue.filter(i => i !== q); store.set('st_queue', queue);
+      if (!queue.some(i => i.number === q.number)) delete known[q.number];
+      setRes(rows[q.cid], 'dup', 'לא נשמרה'); setSave(rows[q.cid], ''); updateBar();
+    }]] });
+}
+
+// Taking back my own last scan.
+let undoRow = null;
+function offerUndo(r, cid) {
+  if (!hasBoard || !r) return;
+  if (undoRow && undoRow.btn) undoRow.btn.remove();
+  r.btn = el('button', { type: 'button', className: 'undo', textContent: 'ביטול', onclick: () => pop({ title: 'לבטל את הסריקה?', big: r.num, buttons: [
+    ['כן, לבטל', 'danger', () => undoOwn(r, cid)], ['לא', 'light']] }) });
+  r.save.append(r.btn); undoRow = r;
+}
+async function undoOwn(r, cid) {
+  try {
+    const res = await api({ action: 'undo_own', cid });
+    if (!res.ok) throw new Error(res.error);
+    delete known[r.num]; setRes(r, 'dup', 'בוטלה'); setSave(r, ''); lastAccepted = null;
+    refreshKnown();
+  } catch (e) { pop({ title: 'הביטול לא הצליח', text: 'אפשר לנסות שוב, או לבקש ממנהל/ת.', buttons: [['הבנתי', '']] }); }
 }
 
 // Every 30 seconds: has a stocktake been opened or closed?
@@ -408,7 +611,7 @@ function setRes(r, kind, text) { if (r) { r.res.className = 'k-' + kind; r.res.t
 function setSave(r, text, fail) { if (r) { r.save.textContent = text; r.save.className = 'save' + (fail ? ' fail' : ''); } }
 
 function capture(num, method) {
-  if (!snap || !stocktake || stocktake.status !== 'Open') return;
+  if (!snap || !stocktake || stocktake.status !== 'Open' || popOpen()) return;
   if (!VALID.test(num)) { flash('bad', num || '-----', 'מספר לא תקין', 'מספר פאה = 5 ספרות'); return; }
   const cid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const r = addRow(cid, num, method);
@@ -424,7 +627,7 @@ function capture(num, method) {
     setRes(r, c.kind, c.short);
     flash(c.kind, num, c.msg, c.sub);
   }
-  queue.push({ cid, number: num, method, sid: stocktake.id });   // duplicates are sent too, so they get logged
+  queue.push({ cid, number: num, method, sid: stocktake.id, area: area || '' });   // duplicates are sent too, so they get logged
   store.set('st_queue', queue);
   scheduleFlush(150);
 }
@@ -432,11 +635,12 @@ function capture(num, method) {
 let inflight = false, failCount = 0, flushTimer = null, lastMs = null;
 function scheduleFlush(ms) { clearTimeout(flushTimer); flushTimer = setTimeout(flush, ms); }
 
+const ready = () => queue.filter(q => !q.ask || q.ok);   // the rest wait for an answer to "is this the right number?"
 async function flush() {
-  if (inflight || !user || !queue.length) { updateBar(); return; }
+  if (inflight || !user || !ready().length) { updateBar(); return; }
   inflight = true; updateBar();
-  const sid = queue[0].sid;
-  const batch = queue.filter(q => q.sid === sid).slice(0, 25);
+  const { sid, area: from } = ready()[0];
+  const batch = ready().filter(q => q.sid === sid && q.area === from).slice(0, 25);
   const t0 = performance.now();
   let retry = false;
   try {
@@ -449,22 +653,27 @@ async function flush() {
     failCount = 0;
     const done = {};
     let closed = false;
-    res.results.forEach(x => { done[x.cid] = true; if (applyResult(x)) closed = true; });
+    res.results.forEach(x => {
+      if (x.status === 'confirm') { const q = queue.find(i => i.cid === x.cid); if (q) { q.ask = true; setSave(rows[x.cid], 'ממתינה לאישור'); } return; }
+      done[x.cid] = true; if (applyResult(x)) closed = true;
+    });
     queue = queue.filter(q => !done[q.cid]);
     store.set('st_queue', queue);
+    const x = res.left && areaRow(res.left[0]); if (x) { x[2] = x[1] - res.left[1]; renderHere(); }
+    nextAsk();
     if (closed) { flash('bad', '', 'הספירה נסגרה', 'סריקות אחרונות לא נשמרו'); poll(); }
   } catch (e) {
     failCount++; retry = true;
   } finally {
     inflight = false; updateBar();
-    if (queue.length && user) scheduleFlush(retry ? Math.min(15000, 2000 * failCount) : 0);
+    if (ready().length && user) scheduleFlush(retry ? Math.min(15000, 2000 * failCount) : 0);
   }
 }
 
 // Returns true when the stocktake turned out to be closed.
 function applyResult(x) {
   const r = rows[x.cid];
-  if (x.status === 'saved') { setSave(r, '✓ נשמר ' + x.time); return false; }
+  if (x.status === 'saved') { setSave(r, '✓ נשמר ' + x.time); offerUndo(r, x.cid); return false; }
   if (x.status === 'duplicate') {
     if (r) {
       known[r.num] = { by: x.by, time: x.time };
@@ -495,7 +704,20 @@ function updateBar() {
 async function refreshKnown() {
   if (!user || !stocktake || stocktake.status !== 'Open') return;
   try {
-    const res = await api({ action: 'list' });
+    let res = null;
+    if (hasBoard !== false) {
+      const want = stocktake.id;
+      res = await api({ action: 'board' });
+      if (res.ok) {
+        if (!stocktake || !res.stocktake || res.stocktake.id !== want || stocktake.id !== want) return;
+        hasBoard = true;
+        if (!layout && res.areas.length) { const l = await api({ action: 'layout' }); if (l.ok) layout = l.layout; }
+        const first = !board; board = res;
+        if (!first && !popOpen() && $('scanMsg').classList.contains('hidden')) showScanArea();
+        if (view === 'mgr') renderAreas();
+      } else if (res.error === 'unknown_action') { hasBoard = false; res = null; } else return;
+    }
+    if (!res) res = await api({ action: 'list' });
     if (!res.ok) return;
     const fresh = {};
     res.scans.forEach(s => { fresh[s[0]] = { by: s[1], time: s[2] }; });
@@ -504,7 +726,7 @@ async function refreshKnown() {
   } catch (e) {}
 }
 setInterval(refreshKnown, 15000);
-setInterval(() => { if (queue.length && !inflight) flush(); }, 10000);
+setInterval(() => { if (ready().length && !inflight) flush(); nextAsk(); }, 10000);
 
 // Scanning is the only way in. The typing box appears after a scan that failed, and hides again after one number.
 const NO_READ_MS = 15000;
@@ -545,6 +767,7 @@ function gunDone() {
 }
 document.addEventListener('keydown', e => {
   if (!user || view !== 'scan' || !stocktake || stocktake.status !== 'Open' || $('scanArea').classList.contains('hidden')) return;
+  if (popOpen()) { if (e.key.length === 1 || e.key === 'Enter') e.preventDefault(); return; }   // a barcode gun never answers a question
   const now = performance.now(), typing = e.target === $('typed');
   if (e.key === 'Enter') { if (now - gunAt < 300 && gunDone()) e.preventDefault(); return; }
   if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -564,6 +787,7 @@ function wigFrom(text) { const n = String(text).trim().slice(0, 5); return VALID
 
 let badText = '', badTime = 0;
 function onDecode(text) {
+  if (popOpen()) { lastRead = Date.now(); return; }   // a question is on screen: scan again after answering it
   const num = wigFrom(text), now = Date.now();
   lastRead = now;
   if (!num) {
@@ -724,6 +948,7 @@ $('checkBtn').addEventListener('click', async () => {
     box.append(
       kv('פאות בגיליון', im.rows),
       kv('צפויות בחנות בספירה הזאת', expected),
+      ...(im.noPlace ? [kv('  מהן בלי מקום רשום', im.noPlace)] : []),
       ...Object.keys(im.groups).map(g => kv('  ' + (GROUP_HE[g] || g), im.groups[g])),
       kv('מספרי הפאות האחרונים ברשימה', im.last.join(', ')),
       el('div', { className: 'muted', textContent: 'אם הוספתם פאות בדקות האחרונות ומספריהן לא מופיעים למעלה, פתחו את גיליון הספירה לרגע כדי שהנתונים יתעדכנו, ובדקו שוב.' })
@@ -774,11 +999,12 @@ const REPORTS = [
   { key: 'unknown', title: 'מספרים לא מוכרים', f: r => r[1] === 'unknown' },
   { key: 'fix', title: 'בתיקון', f: r => r[1] === 'fix_away' || r[1] === 'fix_found' },
   { key: 'consign', title: 'קונסיגנציה', f: r => ['ok_consign', 'missing_consign', 'consign_excluded'].includes(r[1]) },
+  { key: 'misplaced', title: 'לא במקום', f: r => r[9] === 1 },
   { key: 'typed', title: 'הוקלדו ידנית', f: r => r[6] === 'typed' },
   { key: 'ok', title: 'תקינות', f: r => r[1] === 'ok' || r[1] === 'ok_consign' },
   { key: 'dups', title: 'סריקות כפולות', dups: true }
 ];
-const ROW_HEAD = ['מספר פאה', 'תוצאה', 'סטטוס בהקפאה', 'סטטוס כעת', 'נסרקה', 'ע"י', 'אופן'];
+const ROW_HEAD = ['מספר פאה', 'תוצאה', 'סטטוס בהקפאה', 'סטטוס כעת', 'נסרקה', 'ע"י', 'אופן', 'מקום רשום', 'נסרקה ב'];
 const DUP_HEAD = ['זמן', 'מספר פאה', 'נסרקה שוב ע"י', 'נספרה לראשונה ע"י', 'בשעה', 'אופן'];
 
 function stHe(s) {
@@ -794,7 +1020,7 @@ function stGroup(s) {
 function rowCells(r) {
   const changed = r[3] && r[2] && r[3] !== r[2];
   return [r[0], RESULT_HE[r[1]] || r[1], stHe(r[2]), (changed ? '⚠ ' : '') + stHe(r[3] || (r[1] === 'unknown' ? '' : 'לא בגיליון')),
-          r[4], r[5], METHOD_HE[r[6]] || ''];
+          r[4], r[5], METHOD_HE[r[6]] || '', r[7] || '', areaHe(r[8])];
 }
 function dupCells(d) { return [d[0], d[1], d[2], d[3], d[4], METHOD_HE[d[5]] || d[5]]; }
 
@@ -886,11 +1112,13 @@ async function lookup(num) {
     out.textContent = '';
     out.append(el('div', { className: 'n', textContent: num, style: 'font-size:24px;margin-bottom:6px' }));
     out.append(kv('סטטוס כעת בגיליון', res.live ? he(res.live) : 'לא נמצאה בגיליון'));
+    if (res.place) out.append(kv('המקום הרשום', res.place));
+    if (res.about) out.append(kv('תיאור', res.about));
     const cur = res.current;
     if (cur) {
       const open = cur.stocktake.status === 'Open';
       out.append(kv((open ? 'בספירה הפתוחה' : 'בספירה האחרונה') + ' - סטטוס בהקפאה', cur.frozen ? he(cur.frozen) : 'לא ברשימה'));
-      out.append(kv('נסרקה', cur.scan ? cur.scan.time + ' · ' + cur.scan.by + ' · ' + (METHOD_HE[cur.scan.method] || '') : 'לא נסרקה'));
+      out.append(kv('נסרקה', cur.scan ? cur.scan.time + ' · ' + cur.scan.by + ' · ' + (METHOD_HE[cur.scan.method] || '') + (cur.scan.area ? ' · ' + areaHe(cur.scan.area) : '') : 'לא נסרקה'));
       if (open && cur.scan) {
         out.append(el('button', { className: 'btn light wide', textContent: 'ביטול הסריקה (נסרקה בטעות)', style: 'margin-top:8px',
           onclick: () => undo(num) }));
