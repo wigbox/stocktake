@@ -122,6 +122,10 @@
       <div class="card">
         <button class="btn wide" id="camBtn">📷 הפעלת מצלמה</button>
         <div id="reader"></div>
+        <div class="row hidden" id="camTools" style="margin-top:8px">
+          <button class="btn light hidden" id="camNext" type="button">החלפת מצלמה</button>
+          <button class="btn light hidden" id="camTorch" type="button">פנס</button>
+        </div>
         <div class="hint" id="hint"></div>
         <div class="err" id="camErr"></div>
       </div>
@@ -512,46 +516,133 @@ $('typeForm').addEventListener('submit', e => {
 
 // ================================================================ camera
 // A read is accepted only when the same number is read twice within 2 seconds.
-let scanner = null, scanning = false, candidate = null, candidateTime = 0, lastAccepted = null, lastAcceptedTime = 0;
+let scanner = null, scanning = false, camBusy = false, candidate = null, candidateTime = 0, lastAccepted = null, lastAcceptedTime = 0;
+let cams = [], camIndex = 0, camTries = 0, camRun = 0, torchOn = false;
 
+// The wig number is the first 5 characters of the barcode: "90001LaceOT4/6" -> 90001. Anything else is an error.
+function wigFrom(text) { const n = String(text).trim().slice(0, 5); return VALID.test(n) ? n : ''; }
+
+let badText = '', badTime = 0;
 function onDecode(text) {
-  text = String(text).trim();
-  if (!VALID.test(text)) { $('hint').textContent = 'ברקוד שאינו מספר פאה: ' + text; return; }
-  const now = Date.now();
-  if (text === lastAccepted && now - lastAcceptedTime < 4000) return;   // same label still in view
-  if (text === candidate && now - candidateTime < 2000) {
-    candidate = null; lastAccepted = text; lastAcceptedTime = now;
+  const num = wigFrom(text), now = Date.now();
+  if (!num) {
+    text = String(text).trim();
+    if (text === badText && now - badTime < 4000) { badTime = now; return; }   // same label still in view: one error is enough
+    badText = text; badTime = now;
+    $('hint').textContent = 'ברקוד שאינו מספר פאה: ' + text;
+    flash('bad', text.slice(0, 8), 'ברקוד לא תקין', '5 התווים הראשונים אינם מספר פאה');
+    return;
+  }
+  if (num === lastAccepted && now - lastAcceptedTime < 4000) { lastAcceptedTime = now; return; }   // same label still in view
+  if (num === candidate && now - candidateTime < 2000) {
+    candidate = null; lastAccepted = num; lastAcceptedTime = now;
     $('hint').textContent = 'כוונו לברקוד הבא';
-    capture(text, 'scanned');
+    capture(num, 'scanned');
   } else {
-    candidate = text; candidateTime = now;
-    $('hint').textContent = 'מאמת ' + text + '...';
+    candidate = num; candidateTime = now;
+    $('hint').textContent = 'מאמת ' + num + '...';
   }
 }
-function stopCamera() {
-  if (scanner && scanning) scanner.stop().catch(() => {});
-  scanning = false; $('camBtn').textContent = '📷 הפעלת מצלמה';
+
+// Main rear camera first; wide, tele and other special lenses after it; front cameras last. Names can be in Hebrew.
+function sortCams(list) {
+  const back = c => /back|rear|environment|אחורית/i.test(c.label);
+  const extra = c => /ultra|wide|macro|depth|tele|dual|triple|infra|אולטרה|רחבה|כפולה|משולשת|טלפוטו|מאקרו|עומק/i.test(c.label);
+  const rank = c => (back(c) ? 0 : 2) + (extra(c) ? 1 : 0);
+  return list.map((c, i) => ({ id: c.id, label: c.label || '', i })).sort((a, b) => rank(a) - rank(b) || a.i - b.i);
 }
-$('camBtn').addEventListener('click', () => {
+function camVideo() { return document.querySelector('#reader video'); }
+function camTrack() { const v = camVideo(); return v && v.srcObject ? v.srcObject.getVideoTracks()[0] : null; }
+function camTools() {
+  let torch = false;
+  try { torch = !!camTrack().getCapabilities().torch; } catch (e) {}
+  $('camNext').classList.toggle('hidden', !scanning || cams.length < 2);
+  $('camTorch').classList.toggle('hidden', !scanning || !torch);
+  $('camTools').classList.toggle('hidden', !scanning || (cams.length < 2 && !torch));
+  $('camBtn').textContent = scanning ? '⏹ עצירת מצלמה' : '📷 הפעלת מצלמה';
+}
+async function camClose() {
+  camRun++; torchOn = false;
+  if (scanner && scanning) { scanning = false; try { await scanner.stop(); } catch (e) {} }
+}
+function stopCamera() { camClose(); camTools(); }
+
+async function camOpen() {
+  const run = ++camRun, cam = cams[camIndex];
+  const which = cam && cam.id ? { deviceId: { exact: cam.id } } : { facingMode: 'environment' };
+  await scanner.start(which,
+    { fps: 10, disableFlip: true, videoConstraints: Object.assign({ width: { ideal: 1280 }, height: { ideal: 960 } }, which), qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.max(60, Math.floor(Math.min(h * 0.4, 160))) }) },
+    onDecode, () => {}
+  );
+  scanning = true;
+  if (run !== camRun) { await camClose(); return; }   // left the screen while the camera was opening
+  camSharpen(run, 0);
+  $('hint').textContent = 'כוונו את הברקוד למסגרת';
+  setTimeout(() => camCheck(run), 3500);
+}
+// The library shrinks the picture to screen size before reading it, which blurs long barcodes. Read it at the camera's own size.
+function camSharpen(run, tries) {
+  if (run !== camRun) return;
+  if (!scanner.context) { if (tries < 40) setTimeout(() => camSharpen(run, tries + 1), 100); return; }   // the picture is not up yet
+  try {
+    const v = camVideo(), k = scanner.canvasElement, k2 = Math.min(4, v.videoWidth / v.clientWidth);
+    if (!(k2 > 1)) return;
+    const w = k.width, h = k.height;
+    k.width = Math.round(w * k2); k.height = Math.round(h * k2);
+    scanner.context.setTransform(k.width / w, 0, 0, k.height / h, 0, 0);
+  } catch (e) {}
+}
+// Some phones list a camera that only gives a black picture: move on to the next one. A camera that works is remembered.
+async function camCheck(run) {
+  const v = camVideo();
+  if (run !== camRun || !scanning || camBusy || !v || !v.videoWidth) return;
+  const k = document.createElement('canvas'); k.width = k.height = 32;
+  const g = k.getContext('2d'); g.drawImage(v, 0, 0, 32, 32);
+  const p = g.getImageData(0, 0, 32, 32).data;
+  let dark = true;
+  for (let i = 0; i < p.length && dark; i += 4) if (p[i] > 12 || p[i + 1] > 12 || p[i + 2] > 12) dark = false;
+  if (!dark) { if (cams[camIndex]) store.set('st_cam', cams[camIndex].id); return; }
+  if (camTries < cams.length - 1) { camTries++; await camSwitch(); }
+}
+async function camSwitch() {
+  if (camBusy) return;
+  camBusy = true; $('camNext').disabled = true;
+  try {
+    const closing = camClose(), run = camRun;
+    await closing;
+    if (run !== camRun) return;   // left the screen meanwhile
+    camIndex = (camIndex + 1) % cams.length;
+    await camOpen();
+  } catch (e) { camError(e); }
+  finally { camBusy = false; $('camNext').disabled = false; camTools(); }
+}
+$('camNext').addEventListener('click', () => { camTries = cams.length; camSwitch(); });   // chosen by hand: no automatic switching
+$('camTorch').addEventListener('click', () => {
+  const t = camTrack(); if (!t) return;
+  t.applyConstraints({ advanced: [{ torch: !torchOn }] }).then(() => { torchOn = !torchOn; }).catch(() => {});
+});
+$('camBtn').addEventListener('click', async () => {
+  if (camBusy) return;
   if (scanning) { stopCamera(); return; }
   $('camErr').textContent = '';
   if (typeof Html5Qrcode === 'undefined') { $('camErr').textContent = 'ספריית הסריקה לא נטענה - בדקו אינטרנט'; return; }
-  $('camBtn').disabled = true;
+  camBusy = true; $('camBtn').disabled = true; camTries = 0;
+  const run = camRun;
   try {
     scanner = scanner || new Html5Qrcode('reader', {
       formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128],
       experimentalFeatures: { useBarCodeDetectorIfSupported: true },
       verbose: false
     });
-    scanner.start(
-      { facingMode: 'environment' },
-      { fps: 10, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.max(60, Math.floor(Math.min(h * 0.4, 160))) }) },
-      onDecode, () => {}
-    ).then(() => {
-      scanning = true; $('camBtn').disabled = false; $('camBtn').textContent = '⏹ עצירת מצלמה';
-      $('hint').textContent = 'כוונו את הברקוד למסגרת';
-    }).catch(camError);
+    try { cams = sortCams(await Html5Qrcode.getCameras()); }   // also asks for permission
+    catch (e) { if (/NotAllowed|Permission/i.test(String((e && e.name) || '') + e)) throw e; cams = []; }
+    if (run !== camRun) return;   // left the screen meanwhile
+    const saved = cams.findIndex(c => c.id === store.get('st_cam', ''));
+    camIndex = Math.max(saved, 0);
+    try { await camOpen(); }
+    catch (e) { if (!cams.length || !$('scanView').offsetParent) throw e; cams = []; camIndex = 0; await camOpen(); }   // that camera refused: let the phone choose
   } catch (e) { camError(e); }
+  finally { camBusy = false; $('camBtn').disabled = false; camTools(); }
 });
 function camError(e) {
   $('camBtn').disabled = false;
@@ -616,8 +707,13 @@ $('freezeBtn').addEventListener('click', async () => {
 
 $('closeBtn').addEventListener('click', async () => {
   if (queue.length) { alert('יש סריקות שעדיין לא נשמרו במכשיר הזה. המתינו שיישמרו.'); return; }
-  if (!confirm('לסגור את הספירה? אחרי הסגירה אי אפשר להמשיך לסרוק. ודאו שכל הסורקים סיימו.')) return;
   $('closeBtn').disabled = true; $('mgrErr').textContent = '';
+  let missing = null;   // fresh number, not the one from the last refresh
+  try { const now = await api({ action: 'm_report' }); if (now.ok && now.counts) missing = now.counts.missing; } catch (e) {}
+  const warn = missing === null ? 'לא הצלחתי לבדוק כמה פאות עוד חסרות.\n\nלסגור את הספירה בכל זאת?'
+    : missing ? '⚠ עוד חסרות ' + Number(missing).toLocaleString() + ' פאות שלא נסרקו.\n\nלסגור את הספירה בכל זאת?'
+    : 'כל הפאות הצפויות נסרקו ✓\n\nלסגור את הספירה?';
+  if (!confirm(warn + ' אחרי הסגירה אי אפשר להמשיך לסרוק. ודאו שכל הסורקים סיימו.')) { $('closeBtn').disabled = false; return; }
   try {
     const res = await api({ action: 'm_close' });
     if (!res.ok) throw new Error(res.message || res.error);
